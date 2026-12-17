@@ -8,7 +8,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 const technicalPlan = readFileSync(new URL('../docs/技术方案.md', import.meta.url), 'utf8');
 
 test('desktop technical plan documents the selected stack and MVP storage', () => {
-  for (const term of ['Tauri 2', 'React + TypeScript + Vite', 'SQLite', 'EPUB', 'TXT', '阅读进度', '书签']) {
+  for (const term of ['Tauri 2', 'React + TypeScript + Vite', 'SQLite', 'EPUB', 'TXT', '阅读进度', '书签', '提供覆盖处理', '切换章节时保存当前阅读位置', '离开阅读界面时再保存一次']) {
     assert.ok(technicalPlan.includes(term), `technical plan is missing ${term}`);
   }
 });
