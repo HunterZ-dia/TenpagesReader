@@ -4,6 +4,7 @@ import { decodeText, parseTextLocation, splitTextChapters, textLocation } from '
 import { readBookFile, saveProgress, addBookmark, listBookmarks, removeBookmark } from '../data/library';
 import { flattenToc } from '../reader/foliate';
 import type { FoliateView } from '../reader/foliate';
+import { pageDirectionForKey, turnEpubPage, type PageDirection } from '../reader/navigation';
 
 interface ReaderPaneProps {
   book: Book;
@@ -27,7 +28,9 @@ export default function ReaderPane({ book, initialLocation, preferences, onClose
   const [epubReady, setEpubReady] = useState(false);
   const [page, setPage] = useState('');
   const foliateRef = useRef<FoliateView | null>(null);
+  const contentDocumentsRef = useRef<Set<Document>>(new Set());
   const textScrollRef = useRef<HTMLDivElement>(null);
+  const turnPageRef = useRef<(direction: PageDirection) => Promise<void>>(async () => undefined);
   const persistLocationRef = useRef<() => Promise<void>>(async () => undefined);
   const locationRef = useRef(currentLocation);
   const bg = themeColors[preferences.theme];
@@ -139,6 +142,58 @@ export default function ReaderPane({ book, initialLocation, preferences, onClose
     }
   }
 
+  async function turnPage(direction: PageDirection): Promise<void> {
+    try {
+      if (book.format === 'epub') {
+        if (!epubReady || !foliateRef.current) return;
+        await turnEpubPage(foliateRef.current, direction);
+        return;
+      }
+
+      const scroll = textScrollRef.current;
+      if (!scroll) return;
+      const distance = Math.max(160, scroll.clientHeight * 0.85);
+      scroll.scrollBy({ top: direction === 'next' ? distance : -distance, behavior: 'auto' });
+      const nextLocation = textLocation(chapterIndex, scroll.scrollTop);
+      locationRef.current = nextLocation;
+      setCurrentLocation(nextLocation);
+      const maxScroll = Math.max(scroll.scrollHeight - scroll.clientHeight, 0);
+      const withinChapter = maxScroll ? scroll.scrollTop / maxScroll : 0;
+      setProgress(Math.min(99, Math.round(((chapterIndex + withinChapter) / Math.max(chapters.length, 1)) * 100)));
+    } catch (cause) {
+      setError(`无法翻页：${cause instanceof Error ? cause.message : '阅读器操作失败'}`);
+    }
+  }
+
+  turnPageRef.current = turnPage;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')) return;
+      const direction = pageDirectionForKey(event.key);
+      if (!direction) return;
+      event.preventDefault();
+      void turnPageRef.current(direction);
+    };
+    const onEpubContentLoad = (event: Event) => {
+      const doc = (event as CustomEvent<{ doc?: Document }>).detail?.doc;
+      if (!doc || contentDocumentsRef.current.has(doc)) return;
+      doc.addEventListener('keydown', onKeyDown);
+      contentDocumentsRef.current.add(doc);
+    };
+    const view = foliateRef.current;
+    document.addEventListener('keydown', onKeyDown);
+    view?.addEventListener('load', onEpubContentLoad);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      view?.removeEventListener('load', onEpubContentLoad);
+      for (const doc of contentDocumentsRef.current) doc.removeEventListener('keydown', onKeyDown);
+      contentDocumentsRef.current.clear();
+    };
+  }, [book.format]);
+
   async function toggleBookmark(): Promise<void> {
     if (bookmarks.some((item) => item.location === currentLocation)) {
       const existing = bookmarks.find((item) => item.location === currentLocation)!;
@@ -176,7 +231,12 @@ export default function ReaderPane({ book, initialLocation, preferences, onClose
           </div>
           <div className="chapter-controls"><button className="secondary" disabled={chapterIndex <= 0} onClick={() => void navigate(toc[chapterIndex - 1], chapterIndex - 1)}>上一章</button><span>{chapterIndex + 1} / {chapters.length}</span><button className="secondary" disabled={chapterIndex >= chapters.length - 1} onClick={() => void navigate(toc[chapterIndex + 1], chapterIndex + 1)}>下一章</button></div>
         </> : <foliate-view ref={foliateRef} className="foliate-view" />}
-        <div className="reader-page"><span>{page || `阅读进度 ${progress}%`}</span><span>拾页 · 为阅读留白</span></div>
+        <div className="reader-page">
+          <button className="page-turn" aria-label="上一页" onClick={() => void turnPage('previous')}>← 上一页</button>
+          <span>{page || `阅读进度 ${progress}%`}</span>
+          <span className="reader-tagline">拾页 · 为阅读留白</span>
+          <button className="page-turn" aria-label="下一页" onClick={() => void turnPage('next')}>下一页 →</button>
+        </div>
       </article>
       <aside className="reader-side bookmark-side"><h3>本书书签</h3>{bookmarks.length ? bookmarks.map((item) => <button className="bookmark-row" key={item.id} onClick={() => { if (book.format === 'epub') void foliateRef.current?.goTo(item.location); else { const saved = parseTextLocation(item.location); setChapterIndex(saved.chapterIndex); requestAnimationFrame(() => { if (textScrollRef.current) textScrollRef.current.scrollTop = saved.scrollTop; }); } }}><strong>{item.label}</strong><small>{new Date(item.createdAt).toLocaleString()}</small></button>) : <div className="muted-note">本书还没有书签，点击上方书签按钮添加。</div>}<h3 className="progress-heading">阅读进度</h3><div className="progress-track"><i style={{ width: `${progress}%` }} /></div><small>{progress}%</small></aside>
     </div>

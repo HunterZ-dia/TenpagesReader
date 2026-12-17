@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../src/ui/App.tsx', import.meta.url), 'utf8');
 const reader = readFileSync(new URL('../src/ui/ReaderPane.tsx', import.meta.url), 'utf8');
+const navigation = readFileSync(new URL('../src/reader/navigation.ts', import.meta.url), 'utf8');
 const storage = readFileSync(new URL('../src/data/database.ts', import.meta.url), 'utf8');
 const library = readFileSync(new URL('../src/data/library.ts', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -21,6 +22,13 @@ test('browser reader saves positions and has page-hide persistence fallback', ()
   assert.match(reader, /foliate-view/);
   assert.match(reader, /pagehide/);
   assert.match(reader, /toggleBookmark/);
+  assert.match(reader, /aria-label="上一页"/);
+  assert.match(reader, /aria-label="下一页"/);
+  assert.match(reader, /pageDirectionForKey\(event\.key\)/);
+  assert.match(reader, /onEpubContentLoad/);
+  assert.match(navigation, /ArrowLeft/);
+  assert.match(navigation, /ArrowRight/);
+  assert.match(reader, /turnEpubPage\(foliateRef\.current, direction\)/);
 });
 
 test('library uses IndexedDB Blobs and blocks scripts embedded in books', () => {
