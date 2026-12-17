@@ -1,62 +1,63 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { addBookmark, getBook, importBook, listBookmarks, listBooks, readBookFile, removeBook, saveProgress } from '../src/data/library';
+import { getDatabase, transactionDone } from '../src/data/database';
+import { loadPreferences, savePreference } from '../src/data/preferences';
 
-const mocks = vi.hoisted(() => ({
-  select: vi.fn(),
-  execute: vi.fn(),
-  writeFile: vi.fn(),
-  remove: vi.fn(),
-  mkdir: vi.fn(),
-  readFile: vi.fn(),
-}));
+beforeAll(() => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+});
 
-vi.mock('../src/data/database', () => ({ getDatabase: async () => ({ select: mocks.select, execute: mocks.execute }) }));
-vi.mock('@tauri-apps/api/path', () => ({ appDataDir: async () => 'C:/app-data', join: async (...parts: string[]) => parts.join('/') }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: mocks.writeFile, remove: mocks.remove, mkdir: mocks.mkdir, readFile: mocks.readFile }));
+beforeEach(async () => {
+  const db = await getDatabase();
+  const transaction = db.transaction(['books', 'bookmarks', 'preferences'], 'readwrite');
+  transaction.objectStore('books').clear();
+  transaction.objectStore('bookmarks').clear();
+  transaction.objectStore('preferences').clear();
+  await transactionDone(transaction);
+});
 
-import { importBook, removeBook } from '../src/data/library';
+describe('browser library persistence', () => {
+  it('stores and reads imported book bytes in IndexedDB', async () => {
+    const bytes = new TextEncoder().encode('这是一本 TXT 书');
+    const { book, overwritten } = await importBook('小说.txt', bytes, 'txt', { title: '小说', author: '作者' });
 
-describe('local library persistence', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.select.mockResolvedValue([]);
-    mocks.execute.mockResolvedValue({ rowsAffected: 1 });
-    mocks.writeFile.mockResolvedValue(undefined);
-    mocks.remove.mockResolvedValue(undefined);
-    mocks.mkdir.mockResolvedValue(undefined);
+    expect(overwritten).toBe(false);
+    expect(await readBookFile(book)).toEqual(bytes);
+    expect((await listBooks()).map((item) => item.id)).toEqual([book.id]);
   });
 
-  it('overwrites a byte-identical book while preserving reading state', async () => {
-    const bytes = new TextEncoder().encode('same epub bytes');
-    const expectedHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    mocks.select.mockResolvedValue([{ id: 'existing', sha256: expectedHash, filePath: 'C:/books/existing.epub', coverPath: null, importedAt: 1, lastReadAt: 2, progress: 42, lastLocation: 'epubcfi(/6/4)' }]);
+  it('overwrites an identical file while retaining reading state and bookmarks', async () => {
+    const bytes = new TextEncoder().encode('same book bytes');
+    const initial = await importBook('book.txt', bytes, 'txt', { title: '旧书名', author: '作者' });
+    await saveProgress(initial.book.id, '{"chapterIndex":2,"scrollTop":450}', 38);
+    await addBookmark(initial.book.id, '第三章', '{"chapterIndex":2,"scrollTop":450}');
 
-    const result = await importBook('book.epub', bytes, 'epub', { title: '标题', author: '作者' });
+    const replacement = await importBook('renamed.txt', bytes, 'txt', { title: '新书名', author: '作者' });
 
-    expect(result.overwritten).toBe(true);
-    expect(result.book.id).toBe('existing');
-    expect(result.book.progress).toBe(42);
-    expect(result.book.lastLocation).toBe('epubcfi(/6/4)');
-    expect(mocks.writeFile).not.toHaveBeenCalled();
-    expect(mocks.execute).toHaveBeenCalledOnce();
+    expect(replacement.overwritten).toBe(true);
+    expect(replacement.book.id).toBe(initial.book.id);
+    expect(replacement.book.title).toBe('新书名');
+    expect(replacement.book.progress).toBe(38);
+    expect(replacement.book.lastLocation).toBe('{"chapterIndex":2,"scrollTop":450}');
+    expect(await listBookmarks(initial.book.id)).toHaveLength(1);
+    expect(await readBookFile(replacement.book)).toEqual(bytes);
   });
 
-  it('removes failed new imports so the shelf does not point to a partial file', async () => {
-    mocks.execute.mockRejectedValueOnce(new Error('database unavailable'));
-    const bytes = new TextEncoder().encode('new book');
+  it('removes a book and its bookmarks atomically', async () => {
+    const { book } = await importBook('book.txt', new TextEncoder().encode('book'), 'txt', { title: '书', author: '作者' });
+    await addBookmark(book.id, '书签', '{"chapterIndex":0,"scrollTop":0}');
 
-    await expect(importBook('book.txt', bytes, 'txt', { title: '书', author: '未知作者' })).rejects.toThrow('database unavailable');
-    expect(mocks.remove).toHaveBeenCalledOnce();
+    await removeBook(book.id);
+
+    expect(await getBook(book.id)).toBeNull();
+    expect(await listBookmarks(book.id)).toEqual([]);
   });
 
-  it('deletes bookmarks before removing a book and its managed files', async () => {
-    mocks.select.mockResolvedValue([{ id: 'book-id', filePath: 'C:/books/book.txt', coverPath: 'C:/books/book.jpg' }]);
-
-    await removeBook('book-id');
-
-    expect(mocks.execute.mock.calls.map(([query]) => query)).toEqual([
-      'DELETE FROM bookmarks WHERE bookId = $1',
-      'DELETE FROM books WHERE id = $1',
-    ]);
-    expect(mocks.remove).toHaveBeenCalledTimes(2);
+  it('persists reader preferences', async () => {
+    await savePreference('fontSize', 21);
+    await savePreference('theme', 'green');
+    await expect(loadPreferences()).resolves.toEqual({ fontSize: 21, theme: 'green' });
   });
 });

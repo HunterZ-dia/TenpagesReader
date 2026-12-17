@@ -4,7 +4,6 @@ import { decodeText, parseTextLocation, splitTextChapters, textLocation } from '
 import { readBookFile, saveProgress, addBookmark, listBookmarks, removeBookmark } from '../data/library';
 import { flattenToc } from '../reader/foliate';
 import type { FoliateView } from '../reader/foliate';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 
 interface ReaderPaneProps {
   book: Book;
@@ -75,7 +74,7 @@ export default function ReaderPane({ book, initialLocation, preferences, onClose
       }
     }).catch((cause) => setError(cause instanceof Error ? cause.message : '读取书籍失败'));
     return () => { cancelled = true; openedView?.removeEventListener('relocate', relocate); };
-  }, [book.id, book.format, book.filePath, savedLocation]);
+  }, [book.id, book.format, savedLocation]);
 
   useEffect(() => {
     if (book.format !== 'epub' || !epubReady || !foliateRef.current) return;
@@ -84,17 +83,17 @@ export default function ReaderPane({ book, initialLocation, preferences, onClose
   }, [book.format, epubReady, bg, preferences.fontSize]);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void getCurrentWindow().onCloseRequested(async (event) => {
-      event.preventDefault();
-      try {
-        await persistLocationRef.current();
-        await getCurrentWindow().destroy();
-      } catch (cause) {
-        setError(`阅读进度未能保存，应用保持打开：${cause instanceof Error ? cause.message : '本地数据库写入失败'}`);
+    const saveWhenHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        void persistLocationRef.current().catch((cause) => setError(`阅读进度未能保存：${cause instanceof Error ? cause.message : '浏览器本地写入失败'}`));
       }
-    }).then((dispose) => { unlisten = dispose; });
-    return () => unlisten?.();
+    };
+    window.addEventListener('pagehide', saveWhenHidden);
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    return () => {
+      window.removeEventListener('pagehide', saveWhenHidden);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+    };
   }, [book.id]);
 
   async function persistLocation(): Promise<void> {

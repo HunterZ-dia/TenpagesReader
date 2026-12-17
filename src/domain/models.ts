@@ -6,8 +6,8 @@ export interface Book {
   title: string;
   author: string;
   format: BookFormat;
-  filePath: string;
-  coverPath: string | null;
+  fileBlob: Blob;
+  coverBlob: Blob | null;
   sha256: string;
   importedAt: number;
   lastReadAt: number | null;

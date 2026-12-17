@@ -1,27 +1,25 @@
-# 拾页桌面阅读器
+# 拾页浏览器阅读器
 
-Windows 本地电子书阅读器，支持 DRM-free EPUB 和 TXT。书籍、阅读进度、书签和设置保存在本机，不依赖网络服务。
+拾页是本地优先的浏览器电子书阅读器，支持 DRM-free EPUB 和 TXT。书籍、进度、书签和设置保存在当前浏览器站点的 IndexedDB 中，不会上传。清理站点数据或更换浏览器/站点地址会影响原书库。
 
-## 开发
+## 本机运行
 
-需要 Node.js、pnpm、Rust stable MSVC 工具链、Visual Studio C++ Build Tools/Windows SDK，以及 WebView2 Runtime。
+需要 Node.js 和 pnpm。
 
 ```powershell
 pnpm install
-pnpm tauri dev
+pnpm dev
 ```
 
-## 检查与打包
+Vite 会输出本地地址（通常为 `http://localhost:5173`），在浏览器打开即可。要预览生产构建：
 
 ```powershell
-pnpm test
-pnpm test:smoke
 pnpm build
-pnpm tauri build
+pnpm preview
 ```
 
-Windows 打包目标为 NSIS，安装程序输出到 `src-tauri/target/release/bundle/nsis/`。
+## 静态部署
 
-TXT 自动识别 UTF-8、UTF-16 BOM 和 GB18030；章节通过常见中文章节标题识别。进度在切换章节、离开阅读器或正常关闭应用时保存。异常退出时可能回退到最近一次保存的位置。
+将 `pnpm build` 生成的 `dist/` 目录部署到支持 HTTPS 的静态站点。不要配置接收或储存书籍文件的后端接口。浏览器通过 File API 获取用户明确选择的文件，数据留在该站点的 IndexedDB 中。
 
-EPUB 由 foliate-js 在应用内渲染。应用 CSP 禁止书籍脚本执行；DRM 加密书籍不支持。
+TXT 支持 UTF-8、UTF-16 BOM、GB18030；阅读进度在切换章节、离开阅读器时保存，并在页面隐藏/关闭事件中尽力补存。浏览器异常关闭时可能回退到最近一次成功保存的位置。

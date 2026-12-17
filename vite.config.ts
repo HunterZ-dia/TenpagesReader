@@ -21,5 +21,6 @@ export default defineConfig({
   ],
   clearScreen: false,
   server: { strictPort: true },
+  optimizeDeps: { exclude: ['foliate-js'] },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
 });

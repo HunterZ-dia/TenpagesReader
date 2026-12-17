@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import type { ChangeEvent, DragEvent } from 'react';
 import type { Book, Bookmark, Preferences } from '../domain/models';
 import { importBook, listBookmarks, listBooks, removeBook, removeBookmark } from '../data/library';
@@ -144,5 +143,18 @@ function Filters({ filter, setFilter }: { filter: 'all' | 'reading' | 'finished'
 
 function BookGrid({ books, openBook, deleteBook }: { books: Book[]; openBook: (book: Book) => void; deleteBook: (book: Book) => void }) {
   if (!books.length) return <div className="empty">书架还是空的，导入一本书开始阅读吧。</div>;
-  return <div className="books">{books.map((book, index) => <article className="book" key={book.id}><button className={`book-cover cover color-${index % 5}`} onClick={() => openBook(book)} aria-label={`打开《${book.title}》`}>{book.coverPath ? <img src={convertFileSrc(book.coverPath)} alt="" /> : <><span>{book.title}</span><small>{book.author}</small></>}</button><div className="book-title" title={book.title}>{book.title}</div><div className="book-author">{book.author}</div><div className="book-meta"><span>{book.progress >= 100 ? '已读完' : `读至 ${book.progress}%`}</span><button onClick={() => deleteBook(book)} aria-label={`删除《${book.title}》`}>删除</button></div><div className="mini-progress"><i style={{ width: `${book.progress}%` }} /></div></article>)}</div>;
+  return <div className="books">{books.map((book, index) => <article className="book" key={book.id}><CoverImage book={book} index={index} onClick={() => openBook(book)} /><div className="book-title" title={book.title}>{book.title}</div><div className="book-author">{book.author}</div><div className="book-meta"><span>{book.progress >= 100 ? '已读完' : `读至 ${book.progress}%`}</span><button onClick={() => deleteBook(book)} aria-label={`删除《${book.title}》`}>删除</button></div><div className="mini-progress"><i style={{ width: `${book.progress}%` }} /></div></article>)}</div>;
+}
+
+function CoverImage({ book, index, onClick }: { book: Book; index: number; onClick: () => void }) {
+  const [coverUrl, setCoverUrl] = useState('');
+  useEffect(() => {
+    if (!book.coverBlob) { setCoverUrl(''); return; }
+    const url = URL.createObjectURL(book.coverBlob);
+    setCoverUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [book.coverBlob]);
+  return <button className={`book-cover cover color-${index % 5}`} onClick={onClick} aria-label={`打开《${book.title}》`}>
+    {coverUrl ? <img src={coverUrl} alt="" /> : <><span>{book.title}</span><small>{book.author}</small></>}
+  </button>;
 }

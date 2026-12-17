@@ -8,23 +8,19 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run --config vitest.config.ts",
-    "test:smoke": "node --test tests/demo-smoke.test.mjs",
-    "tauri": "tauri"
+    "test:smoke": "node --test tests/demo-smoke.test.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.0.0",
-    "@tauri-apps/plugin-fs": "^2.0.0",
-    "@tauri-apps/plugin-sql": "^2.0.0",
     "foliate-js": "github:johnfactotum/foliate-js",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "~5.7.0",
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
