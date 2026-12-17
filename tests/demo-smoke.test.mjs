@@ -8,6 +8,7 @@ const navigation = readFileSync(new URL('../src/reader/navigation.ts', import.me
 const storage = readFileSync(new URL('../src/data/database.ts', import.meta.url), 'utf8');
 const library = readFileSync(new URL('../src/data/library.ts', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 test('browser app exposes bookshelf, bookmarks, settings, and local import flows', () => {
   for (const text of ['我的书架', '我的书签', '阅读设置', '导入一本书', 'onDrop', 'removeBook']) assert.ok(app.includes(text));
@@ -37,4 +38,10 @@ test('library uses IndexedDB Blobs and blocks scripts embedded in books', () => 
   assert.match(library, /new Blob\(\[bytes\]/);
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /script-src 'self'/);
+});
+
+test('README explains reader features, local storage, and how to run or deploy it', () => {
+  for (const text of ['阅读 EPUB', '阅读 TXT', '书签与进度', 'IndexedDB', 'pnpm dev', 'pnpm build', 'DRM']) {
+    assert.ok(readme.includes(text), `README should explain ${text}`);
+  }
 });
