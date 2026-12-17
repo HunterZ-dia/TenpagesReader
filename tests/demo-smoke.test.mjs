@@ -9,6 +9,7 @@ const storage = readFileSync(new URL('../src/data/database.ts', import.meta.url)
 const library = readFileSync(new URL('../src/data/library.ts', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+const productDesign = readFileSync(new URL('../产品设计文档.md', import.meta.url), 'utf8');
 
 test('browser app exposes bookshelf, bookmarks, settings, and local import flows', () => {
   for (const text of ['我的书架', '我的书签', '阅读设置', '导入一本书', 'onDrop', 'removeBook']) assert.ok(app.includes(text));
@@ -43,5 +44,11 @@ test('library uses IndexedDB Blobs and blocks scripts embedded in books', () => 
 test('README explains reader features, local storage, and how to run or deploy it', () => {
   for (const text of ['阅读 EPUB', '阅读 TXT', '书签与进度', 'IndexedDB', 'pnpm dev', 'pnpm build', 'DRM']) {
     assert.ok(readme.includes(text), `README should explain ${text}`);
+  }
+});
+
+test('product design documents page turning, shelf filters, and duplicate import behavior', () => {
+  for (const text of ['上一页/下一页', 'PageUp/PageDown', '筛选', '相同文件内容再次导入', '本地存储']) {
+    assert.ok(productDesign.includes(text), `Product design should describe ${text}`);
   }
 });
